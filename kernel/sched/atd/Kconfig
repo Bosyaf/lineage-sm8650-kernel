@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config OPLUS_FEATURE_ATD
+	bool "Oplus Abnormal Task Detection (ATD)"
+	depends on ARM64
+	depends on CPU_FREQ
+	depends on PROC_FS
+	default n
+	help
+	  Collect per-task CPU execution time, frequency and utilization
+	  samples and expose abnormal-task statistics through /proc/atd.
