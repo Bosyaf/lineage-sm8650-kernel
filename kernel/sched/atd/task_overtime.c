@@ -30,7 +30,6 @@
 #include <linux/workqueue.h>
 #include <trace/hooks/sched.h>
 
-#include "../sched.h"
 #include "task_overtime.h"
 
 /*
@@ -53,12 +52,12 @@ static unsigned int atd_level = 1;
 
 static struct kernel_task_overtime *ktask_overtime;
 static struct acct_tasktime {
-\tuid_t uid;
-\tu64 count;
-\tu64 sum_exec_runtime;
-\tu64 sum_load;
-\tu64 sum_freq;
-\tchar comm[TASK_COMM_LEN];
+	uid_t uid;
+	u64 count;
+	u64 sum_exec_runtime;
+	u64 sum_load;
+	u64 sum_freq;
+	char comm[TASK_COMM_LEN];
 } *tasktimes;
 
 static struct abnormal_tsk_info task_info[MAX_ATD_INFO];
@@ -74,405 +73,405 @@ static u64 last_sample_ns;
 
 static inline unsigned long task_util(struct task_struct *p)
 {
-\treturn READ_ONCE(p->se.avg.util_avg);
+	return READ_ONCE(p->se.avg.util_avg);
 }
 
 static void get_task_time_handler(void *data, struct task_struct *task,
                                   struct rq *rq, int tick, int ticks)
 {
-\tstruct kernel_task_overtime *cpu_data;
-\tstruct task_time *sample;
-\tunsigned long flags;
-\tunsigned int cpu, idx;
-\tu64 now, delta;
+	struct kernel_task_overtime *cpu_data;
+	struct task_time *sample;
+	unsigned long flags;
+	unsigned int cpu, idx;
+	u64 now, delta;
 
-\tif (!READ_ONCE(atd_enable) || !task || !rq || task == rq->idle)
-\t\treturn;
+	if (!READ_ONCE(atd_enable) || !task || !rq || task == rq->idle)
+		return;
 
-\tcpu = task_cpu(task);
-\tif (cpu >= nr_cpu_ids || !ktask_overtime || !cpu_sample_locks)
-\t\treturn;
+	cpu = task_cpu(task);
+	if (cpu >= nr_cpu_ids || !ktask_overtime || !cpu_sample_locks)
+		return;
 
-\t/*
-\t * The vendor hook supplies ticks. Convert the duration to ns, then
-\t * timestamp both ends using ktime_get_ns(). The original code mixed
-\t * nanoseconds for exec_start with raw jiffies for end.
-\t */
-\tdelta = jiffies_to_nsecs(max(ticks, 0));
-\tnow = ktime_get_ns();
+	/*
+	 * The vendor hook supplies ticks. Convert the duration to ns, then
+	 * timestamp both ends using ktime_get_ns(). The original code mixed
+	 * nanoseconds for exec_start with raw jiffies for end.
+	 */
+	delta = jiffies_to_nsecs(max(ticks, 0));
+	now = ktime_get_ns();
 
-\tcpu_data = &ktask_overtime[cpu];
-\tspin_lock_irqsave(&cpu_sample_locks[cpu], flags);
-\tidx = cpu_data->idx % MAX_ACCOUNT_NUM;
-\tsample = &cpu_data->task[idx];
+	cpu_data = &ktask_overtime[cpu];
+	spin_lock_irqsave(&cpu_sample_locks[cpu], flags);
+	idx = cpu_data->idx % MAX_ACCOUNT_NUM;
+	sample = &cpu_data->task[idx];
 
-\tsample->pid = task->pid;
-\tsample->uid = from_kuid_munged(current_user_ns(), task_uid(task));
-\tsample->freq = cpufreq_quick_get(cpu);
-\tsample->load = task_util(task);
-\tsample->end = now;
-\tsample->delta = delta;
-\tsample->exec_start = now > delta ? now - delta : 0;
-\tstrscpy(sample->comm, task->comm, TASK_COMM_LEN);
+	sample->pid = task->pid;
+	sample->uid = from_kuid_munged(current_user_ns(), task_uid(task));
+	sample->freq = cpufreq_quick_get(cpu);
+	sample->load = task_util(task);
+	sample->end = now;
+	sample->delta = delta;
+	sample->exec_start = now > delta ? now - delta : 0;
+	strscpy(sample->comm, task->comm, TASK_COMM_LEN);
 
-\tcpu_data->idx++;
-\tspin_unlock_irqrestore(&cpu_sample_locks[cpu], flags);
+	cpu_data->idx++;
+	spin_unlock_irqrestore(&cpu_sample_locks[cpu], flags);
 }
 
 struct atd_proc_result {
-\tpid_t pid;
-\tuid_t uid;
-\tu64 count;
-\tu64 sum_exec_runtime;
-\tu64 sum_load;
-\tu64 sum_freq;
-\tchar comm[TASK_COMM_LEN];
+	pid_t pid;
+	uid_t uid;
+	u64 count;
+	u64 sum_exec_runtime;
+	u64 sum_load;
+	u64 sum_freq;
+	char comm[TASK_COMM_LEN];
 };
 
 static void handle_func(u64 start, u64 end)
 {
-\tint cpu;
-\tunsigned int j;
+	int cpu;
+	unsigned int j;
 
-\tif (!tasktimes || !ktask_overtime)
-\t\treturn;
+	if (!tasktimes || !ktask_overtime)
+		return;
 
-\tmemset(tasktimes, 0, sizeof(*tasktimes) * MAX_ATD_PID);
+	memset(tasktimes, 0, sizeof(*tasktimes) * MAX_ATD_PID);
 
-\tfor_each_possible_cpu(cpu) {
-\t\tstruct kernel_task_overtime *cpu_data;
-\t\tunsigned long flags;
+	for_each_possible_cpu(cpu) {
+		struct kernel_task_overtime *cpu_data;
+		unsigned long flags;
 
-\t\tif (cpu >= nr_cpu_ids)
-\t\t\tcontinue;
+		if (cpu >= nr_cpu_ids)
+			continue;
 
-\t\tcpu_data = &ktask_overtime[cpu];
-\t\tspin_lock_irqsave(&cpu_sample_locks[cpu], flags);
+		cpu_data = &ktask_overtime[cpu];
+		spin_lock_irqsave(&cpu_sample_locks[cpu], flags);
 
-\t\tfor (j = 0; j < MAX_ACCOUNT_NUM; j++) {
-\t\t\tstruct task_time *sample = &cpu_data->task[j];
-\t\t\tstruct acct_tasktime *act;
+		for (j = 0; j < MAX_ACCOUNT_NUM; j++) {
+			struct task_time *sample = &cpu_data->task[j];
+			struct acct_tasktime *act;
 
-\t\t\tif (sample->pid <= 0 || sample->pid >= MAX_ATD_PID)
-\t\t\t\tcontinue;
-\t\t\tif (sample->exec_start < start || sample->end > end)
-\t\t\t\tcontinue;
+			if (sample->pid <= 0 || sample->pid >= MAX_ATD_PID)
+				continue;
+			if (sample->exec_start < start || sample->end > end)
+				continue;
 
-\t\t\tact = &tasktimes[sample->pid];
-\t\t\tact->sum_exec_runtime += sample->delta;
-\t\t\tact->uid = sample->uid;
-\t\t\tact->sum_freq += sample->freq;
-\t\t\tact->sum_load += sample->load;
-\t\t\tact->count++;
-\t\t\tstrscpy(act->comm, sample->comm, TASK_COMM_LEN);
-\t\t}
+			act = &tasktimes[sample->pid];
+			act->sum_exec_runtime += sample->delta;
+			act->uid = sample->uid;
+			act->sum_freq += sample->freq;
+			act->sum_load += sample->load;
+			act->count++;
+			strscpy(act->comm, sample->comm, TASK_COMM_LEN);
+		}
 
-\t\tspin_unlock_irqrestore(&cpu_sample_locks[cpu], flags);
-\t}
+		spin_unlock_irqrestore(&cpu_sample_locks[cpu], flags);
+	}
 }
 
 void get_all_atd_info(int *cnt, struct abnormal_tsk_info *val)
 {
-\tunsigned long flags;
-\tunsigned int i, n;
+	unsigned long flags;
+	unsigned int i, n;
 
-\tif (!cnt || !val)
-\t\treturn;
+	if (!cnt || !val)
+		return;
 
-\tspin_lock_irqsave(&atd_lock, flags);
-\tn = atd_count;
-\tfor (i = 0; i < n; i++)
-\t\tval[i] = task_info[(atd_head + i) % MAX_ATD_INFO];
-\t*cnt = n;
-\tatd_count = 0;
-\tatd_head = 0;
-\tspin_unlock_irqrestore(&atd_lock, flags);
+	spin_lock_irqsave(&atd_lock, flags);
+	n = atd_count;
+	for (i = 0; i < n; i++)
+		val[i] = task_info[(atd_head + i) % MAX_ATD_INFO];
+	*cnt = n;
+	atd_count = 0;
+	atd_head = 0;
+	spin_unlock_irqrestore(&atd_lock, flags);
 }
 EXPORT_SYMBOL_GPL(get_all_atd_info);
 
 static int tsk_show(struct seq_file *m, void *v)
 {
-\tunsigned long flags;
-\tunsigned int i;
+	unsigned long flags;
+	unsigned int i;
 
-\tseq_puts(m, "pid\\tuid\\texec_time\\tavg_freq\\tavg_load\\tts\\tcomm\\n");
+	seq_puts(m, "pid\	uid\	exec_time\	avg_freq\	avg_load\	ts\	comm\n");
 
-\tspin_lock_irqsave(&atd_lock, flags);
-\tfor (i = 0; i < atd_count; i++) {
-\t\tstruct abnormal_tsk_info *tsk =
-\t\t\t&task_info[(atd_head + i) % MAX_ATD_INFO];
+	spin_lock_irqsave(&atd_lock, flags);
+	for (i = 0; i < atd_count; i++) {
+		struct abnormal_tsk_info *tsk =
+			&task_info[(atd_head + i) % MAX_ATD_INFO];
 
-\t\tseq_printf(m, "%d\\t%d\\t%llu\\t%u\\t%u\\t%ld\\t%s\\n",
-\t\t           tsk->pid, tsk->uid, tsk->runtime,
-\t\t           tsk->avg_freq, tsk->avg_load, tsk->date, tsk->comm);
-\t}
-\tspin_unlock_irqrestore(&atd_lock, flags);
-\treturn 0;
+		seq_printf(m, "%d\	%d\	%llu\	%u\	%u\	%ld\	%s\n",
+		           tsk->pid, tsk->uid, tsk->runtime,
+		           tsk->avg_freq, tsk->avg_load, tsk->date, tsk->comm);
+	}
+	spin_unlock_irqrestore(&atd_lock, flags);
+	return 0;
 }
 
 static int tsk_open(struct inode *inode, struct file *file)
 {
-\treturn single_open(file, tsk_show, NULL);
+	return single_open(file, tsk_show, NULL);
 }
 
 static const struct proc_ops tsk_proc_ops = {
-\t.proc_open = tsk_open,
-\t.proc_read = seq_read,
-\t.proc_lseek = seq_lseek,
-\t.proc_release = single_release,
+	.proc_open = tsk_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
 };
 
 static ssize_t atd_uint_read(char __user *buf, size_t count, loff_t *ppos,
                              unsigned int value)
 {
-\tchar page[16];
-\tint len = scnprintf(page, sizeof(page), "%u\\n", value);
+	char page[16];
+	int len = scnprintf(page, sizeof(page), "%u\n", value);
 
-\treturn simple_read_from_buffer(buf, count, ppos, page, len);
+	return simple_read_from_buffer(buf, count, ppos, page, len);
 }
 
 static ssize_t atd_uint_write(const char __user *buf, size_t count,
                               unsigned int *value)
 {
-\tchar page[PROC_NUMBUF];
-\tunsigned int new_value;
-\tsize_t len = min(count, sizeof(page) - 1);
-\tint ret;
+	char page[PROC_NUMBUF];
+	unsigned int new_value;
+	size_t len = min(count, sizeof(page) - 1);
+	int ret;
 
-\tif (copy_from_user(page, buf, len))
-\t\treturn -EFAULT;
-\tpage[len] = '\\0';
-\tret = kstrtouint(strim(page), 0, &new_value);
-\tif (ret)
-\t\treturn ret;
+	if (copy_from_user(page, buf, len))
+		return -EFAULT;
+	page[len] = '\0';
+	ret = kstrtouint(strim(page), 0, &new_value);
+	if (ret)
+		return ret;
 
-\tWRITE_ONCE(*value, new_value);
-\treturn count;
+	WRITE_ONCE(*value, new_value);
+	return count;
 }
 
 static ssize_t atd_enable_read(struct file *file, char __user *buf,
                                size_t count, loff_t *ppos)
 {
-\treturn atd_uint_read(buf, count, ppos, READ_ONCE(atd_enable));
+	return atd_uint_read(buf, count, ppos, READ_ONCE(atd_enable));
 }
 
 static ssize_t atd_enable_write(struct file *file, const char __user *buf,
                                 size_t count, loff_t *ppos)
 {
-\treturn atd_uint_write(buf, count, &atd_enable);
+	return atd_uint_write(buf, count, &atd_enable);
 }
 
 static const struct proc_ops atd_enable_proc_ops = {
-\t.proc_read = atd_enable_read,
-\t.proc_write = atd_enable_write,
-\t.proc_lseek = default_llseek,
+	.proc_read = atd_enable_read,
+	.proc_write = atd_enable_write,
+	.proc_lseek = default_llseek,
 };
 
 static ssize_t atd_level_read(struct file *file, char __user *buf,
                               size_t count, loff_t *ppos)
 {
-\treturn atd_uint_read(buf, count, ppos, READ_ONCE(atd_level));
+	return atd_uint_read(buf, count, ppos, READ_ONCE(atd_level));
 }
 
 static ssize_t atd_level_write(struct file *file, const char __user *buf,
                                size_t count, loff_t *ppos)
 {
-\treturn atd_uint_write(buf, count, &atd_level);
+	return atd_uint_write(buf, count, &atd_level);
 }
 
 static const struct proc_ops atd_level_proc_ops = {
-\t.proc_read = atd_level_read,
-\t.proc_write = atd_level_write,
-\t.proc_lseek = default_llseek,
+	.proc_read = atd_level_read,
+	.proc_write = atd_level_write,
+	.proc_lseek = default_llseek,
 };
 
 static void delayed_work_func(struct work_struct *work)
 {
-\tu64 now = ktime_get_ns();
-\tunsigned int pid;
+	u64 now = ktime_get_ns();
+	unsigned int pid;
 
-\thandle_func(last_sample_ns, now);
+	handle_func(last_sample_ns, now);
 
-\tfor (pid = 1; pid < MAX_ATD_PID; pid++) {
-\t\tstruct acct_tasktime *act = &tasktimes[pid];
-\t\tu64 runtime_ms, avg_freq;
-\t\tstruct abnormal_tsk_info result;
-\t\tstruct timespec64 boot_time;
-\t\tunsigned long flags;
+	for (pid = 1; pid < MAX_ATD_PID; pid++) {
+		struct acct_tasktime *act = &tasktimes[pid];
+		u64 runtime_ms, avg_freq;
+		struct abnormal_tsk_info result;
+		struct timespec64 boot_time;
+		unsigned long flags;
 
-\t\tif (!act->count)
-\t\t\tcontinue;
+		if (!act->count)
+			continue;
 
-\t\truntime_ms = div64_u64(act->sum_exec_runtime, NSEC_PER_MSEC);
-\t\tavg_freq = div64_u64(act->sum_freq, act->count);
+		runtime_ms = div64_u64(act->sum_exec_runtime, NSEC_PER_MSEC);
+		avg_freq = div64_u64(act->sum_freq, act->count);
 
-\t\tif (runtime_ms < (PERIOD * MSEC_PER_SEC * READ_ONCE(up_thresh)) / 100)
-\t\t\tcontinue;
-\t\tif (avg_freq < READ_ONCE(up_freq_khz))
-\t\t\tcontinue;
-\t\tif (!READ_ONCE(atd_enable))
-\t\t\tcontinue;
+		if (runtime_ms < (PERIOD * MSEC_PER_SEC * READ_ONCE(up_thresh)) / 100)
+			continue;
+		if (avg_freq < READ_ONCE(up_freq_khz))
+			continue;
+		if (!READ_ONCE(atd_enable))
+			continue;
 
-\t\tmemset(&result, 0, sizeof(result));
-\t\tresult.pid = pid;
-\t\tresult.uid = act->uid;
-\t\tresult.runtime = runtime_ms;
-\t\tresult.avg_freq = min_t(u64, avg_freq, U32_MAX);
-\t\tresult.avg_load = min_t(u64,
-\t\t\tdiv64_u64(act->sum_load, act->count), U32_MAX);
-\t\tstrscpy(result.comm, act->comm, TASK_COMM_LEN);
-\t\tktime_get_boottime_ts64(&boot_time);
-\t\tresult.date = boot_time.tv_sec * MSEC_PER_SEC +
-\t\t\tboot_time.tv_nsec / NSEC_PER_MSEC;
+		memset(&result, 0, sizeof(result));
+		result.pid = pid;
+		result.uid = act->uid;
+		result.runtime = runtime_ms;
+		result.avg_freq = min_t(u64, avg_freq, U32_MAX);
+		result.avg_load = min_t(u64,
+			div64_u64(act->sum_load, act->count), U32_MAX);
+		strscpy(result.comm, act->comm, TASK_COMM_LEN);
+		ktime_get_boottime_ts64(&boot_time);
+		result.date = boot_time.tv_sec * MSEC_PER_SEC +
+			boot_time.tv_nsec / NSEC_PER_MSEC;
 
-\t\tspin_lock_irqsave(&atd_lock, flags);
-\t\tif (atd_count < MAX_ATD_INFO) {
-\t\t\ttask_info[(atd_head + atd_count) % MAX_ATD_INFO] = result;
-\t\t\tatd_count++;
-\t\t} else {
-\t\t\ttask_info[atd_head] = result;
-\t\t\tatd_head = (atd_head + 1) % MAX_ATD_INFO;
-\t\t}
-\t\tspin_unlock_irqrestore(&atd_lock, flags);
-\t}
+		spin_lock_irqsave(&atd_lock, flags);
+		if (atd_count < MAX_ATD_INFO) {
+			task_info[(atd_head + atd_count) % MAX_ATD_INFO] = result;
+			atd_count++;
+		} else {
+			task_info[atd_head] = result;
+			atd_head = (atd_head + 1) % MAX_ATD_INFO;
+		}
+		spin_unlock_irqrestore(&atd_lock, flags);
+	}
 
-\tlast_sample_ns = now;
-\tqueue_delayed_work(atd_wq, &atd_work, PERIOD * HZ);
+	last_sample_ns = now;
+	queue_delayed_work(atd_wq, &atd_work, PERIOD * HZ);
 }
 
 static int __init proc_task_overtime_init(void)
 {
-\tint cpu, ret;
-\tstruct proc_dir_entry *entry;
+	int cpu, ret;
+	struct proc_dir_entry *entry;
 
-\tif (!nr_cpu_ids || nr_cpu_ids > NR_CPUS)
-\t\treturn -EINVAL;
+	if (!nr_cpu_ids || nr_cpu_ids > NR_CPUS)
+		return -EINVAL;
 
-\tktask_overtime = vzalloc(array_size(nr_cpu_ids,
-\t\t\t\t\t       sizeof(*ktask_overtime)));
-\tif (!ktask_overtime)
-\t\treturn -ENOMEM;
+	ktask_overtime = vzalloc(array_size(nr_cpu_ids,
+					       sizeof(*ktask_overtime)));
+	if (!ktask_overtime)
+		return -ENOMEM;
 
-\tcpu_sample_locks = kcalloc(nr_cpu_ids, sizeof(*cpu_sample_locks),
-\t\t\t\t  GFP_KERNEL);
-\tif (!cpu_sample_locks) {
-\t\tret = -ENOMEM;
-\t\tgoto err_free_rings;
-\t}
+	cpu_sample_locks = kcalloc(nr_cpu_ids, sizeof(*cpu_sample_locks),
+				  GFP_KERNEL);
+	if (!cpu_sample_locks) {
+		ret = -ENOMEM;
+		goto err_free_rings;
+	}
 
-\tfor_each_possible_cpu(cpu) {
-\t\tspin_lock_init(&cpu_sample_locks[cpu]);
-\t\tktask_overtime[cpu].task = vzalloc(array_size(MAX_ACCOUNT_NUM,
-\t\t\t\t\t\t\t       sizeof(struct task_time)));
-\t\tif (!ktask_overtime[cpu].task) {
-\t\t\tret = -ENOMEM;
-\t\t\tgoto err_free_cpu_rings;
-\t\t}
-\t}
+	for_each_possible_cpu(cpu) {
+		spin_lock_init(&cpu_sample_locks[cpu]);
+		ktask_overtime[cpu].task = vzalloc(array_size(MAX_ACCOUNT_NUM,
+							       sizeof(struct task_time)));
+		if (!ktask_overtime[cpu].task) {
+			ret = -ENOMEM;
+			goto err_free_cpu_rings;
+		}
+	}
 
-\ttasktimes = vzalloc(array_size(MAX_ATD_PID, sizeof(*tasktimes)));
-\tif (!tasktimes) {
-\t\tret = -ENOMEM;
-\t\tgoto err_free_cpu_rings;
-\t}
+	tasktimes = vzalloc(array_size(MAX_ATD_PID, sizeof(*tasktimes)));
+	if (!tasktimes) {
+		ret = -ENOMEM;
+		goto err_free_cpu_rings;
+	}
 
-\tret = register_trace_android_vh_account_task_time(
-\t\tget_task_time_handler, NULL);
-\tif (ret) {
-\t\tpr_err("ATD: failed to register android_vh_account_task_time: %d\\n",
-\t\t       ret);
-\t\tgoto err_free_tasktimes;
-\t}
+	ret = register_trace_android_vh_account_task_time(
+		get_task_time_handler, NULL);
+	if (ret) {
+		pr_err("ATD: failed to register android_vh_account_task_time: %d\n",
+		       ret);
+		goto err_free_tasktimes;
+	}
 
-\tatd_dir = proc_mkdir("atd", NULL);
-\tif (!atd_dir) {
-\t\tret = -ENOMEM;
-\t\tgoto err_unregister_hook;
-\t}
+	atd_dir = proc_mkdir("atd", NULL);
+	if (!atd_dir) {
+		ret = -ENOMEM;
+		goto err_unregister_hook;
+	}
 
-\tentry = proc_create("abnormal_task", 0444, atd_dir, &tsk_proc_ops);
-\tif (!entry) {
-\t\tret = -ENOMEM;
-\t\tgoto err_remove_proc;
-\t}
+	entry = proc_create("abnormal_task", 0444, atd_dir, &tsk_proc_ops);
+	if (!entry) {
+		ret = -ENOMEM;
+		goto err_remove_proc;
+	}
 
-\tentry = proc_create("atd_enable", 0644, atd_dir,
-\t\t\t    &atd_enable_proc_ops);
-\tif (!entry) {
-\t\tret = -ENOMEM;
-\t\tgoto err_remove_proc;
-\t}
+	entry = proc_create("atd_enable", 0644, atd_dir,
+			    &atd_enable_proc_ops);
+	if (!entry) {
+		ret = -ENOMEM;
+		goto err_remove_proc;
+	}
 
-\tentry = proc_create("atd_level", 0644, atd_dir,
-\t\t\t    &atd_level_proc_ops);
-\tif (!entry) {
-\t\tret = -ENOMEM;
-\t\tgoto err_remove_proc;
-\t}
+	entry = proc_create("atd_level", 0644, atd_dir,
+			    &atd_level_proc_ops);
+	if (!entry) {
+		ret = -ENOMEM;
+		goto err_remove_proc;
+	}
 
-\tatd_wq = alloc_workqueue("atd_detect", WQ_MEM_RECLAIM, 1);
-\tif (!atd_wq) {
-\t\tret = -ENOMEM;
-\t\tgoto err_remove_proc;
-\t}
+	atd_wq = alloc_workqueue("atd_detect", WQ_MEM_RECLAIM, 1);
+	if (!atd_wq) {
+		ret = -ENOMEM;
+		goto err_remove_proc;
+	}
 
-\tlast_sample_ns = ktime_get_ns();
-\tINIT_DELAYED_WORK(&atd_work, delayed_work_func);
-\tqueue_delayed_work(atd_wq, &atd_work, PERIOD * HZ);
+	last_sample_ns = ktime_get_ns();
+	INIT_DELAYED_WORK(&atd_work, delayed_work_func);
+	queue_delayed_work(atd_wq, &atd_work, PERIOD * HZ);
 
-\tpr_info("ATD: initialized for %u possible CPUs; period=%u sec, freq_threshold=%u kHz\\n",
-\t\tnr_cpu_ids, PERIOD, up_freq_khz);
-\treturn 0;
+	pr_info("ATD: initialized for %u possible CPUs; period=%u sec, freq_threshold=%u kHz\n",
+		nr_cpu_ids, PERIOD, up_freq_khz);
+	return 0;
 
 err_remove_proc:
-\tremove_proc_subtree("atd", NULL);
-\tatd_dir = NULL;
+	remove_proc_subtree("atd", NULL);
+	atd_dir = NULL;
 err_unregister_hook:
-\tunregister_trace_android_vh_account_task_time(
-\t\tget_task_time_handler, NULL);
+	unregister_trace_android_vh_account_task_time(
+		get_task_time_handler, NULL);
 err_free_tasktimes:
-\tvfree(tasktimes);
-\ttasktimes = NULL;
+	vfree(tasktimes);
+	tasktimes = NULL;
 err_free_cpu_rings:
-\tfor_each_possible_cpu(cpu) {
-\t\tif (ktask_overtime[cpu].task)
-\t\t\tvfree(ktask_overtime[cpu].task);
-\t}
-\tkfree(cpu_sample_locks);
-\tcpu_sample_locks = NULL;
+	for_each_possible_cpu(cpu) {
+		if (ktask_overtime[cpu].task)
+			vfree(ktask_overtime[cpu].task);
+	}
+	kfree(cpu_sample_locks);
+	cpu_sample_locks = NULL;
 err_free_rings:
-\tvfree(ktask_overtime);
-\tktask_overtime = NULL;
-\treturn ret;
+	vfree(ktask_overtime);
+	ktask_overtime = NULL;
+	return ret;
 }
 
 static void __exit proc_task_overtime_exit(void)
 {
-\tint cpu;
+	int cpu;
 
-\tif (atd_wq) {
-\t\tcancel_delayed_work_sync(&atd_work);
-\t\tdestroy_workqueue(atd_wq);
-\t\tatd_wq = NULL;
-\t}
+	if (atd_wq) {
+		cancel_delayed_work_sync(&atd_work);
+		destroy_workqueue(atd_wq);
+		atd_wq = NULL;
+	}
 
-\tunregister_trace_android_vh_account_task_time(
-\t\tget_task_time_handler, NULL);
-\tremove_proc_subtree("atd", NULL);
-\tatd_dir = NULL;
+	unregister_trace_android_vh_account_task_time(
+		get_task_time_handler, NULL);
+	remove_proc_subtree("atd", NULL);
+	atd_dir = NULL;
 
-\tvfree(tasktimes);
-\ttasktimes = NULL;
+	vfree(tasktimes);
+	tasktimes = NULL;
 
-\tfor_each_possible_cpu(cpu) {
-\t\tif (ktask_overtime && ktask_overtime[cpu].task)
-\t\t\tvfree(ktask_overtime[cpu].task);
-\t}
+	for_each_possible_cpu(cpu) {
+		if (ktask_overtime && ktask_overtime[cpu].task)
+			vfree(ktask_overtime[cpu].task);
+	}
 
-\tkfree(cpu_sample_locks);
-\tcpu_sample_locks = NULL;
-\tvfree(ktask_overtime);
-\tktask_overtime = NULL;
+	kfree(cpu_sample_locks);
+	cpu_sample_locks = NULL;
+	vfree(ktask_overtime);
+	ktask_overtime = NULL;
 }
 
 module_init(proc_task_overtime_init);
