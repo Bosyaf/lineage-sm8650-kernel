@@ -85,7 +85,7 @@ static void get_task_time_handler(void *data, struct task_struct *task,
 	unsigned int cpu, idx;
 	u64 now, delta;
 
-	if (!READ_ONCE(atd_enable) || !task || !rq || task == rq->idle)
+	if (!READ_ONCE(atd_enable) || !task)
 		return;
 
 	cpu = task_cpu(task);
@@ -194,14 +194,14 @@ static int tsk_show(struct seq_file *m, void *v)
 	unsigned long flags;
 	unsigned int i;
 
-	seq_puts(m, "pid\	uid\	exec_time\	avg_freq\	avg_load\	ts\	comm\n");
+	seq_puts(m, "pid\tuid\texec_time\tavg_freq\tavg_load\tts\tcomm\n");
 
 	spin_lock_irqsave(&atd_lock, flags);
 	for (i = 0; i < atd_count; i++) {
 		struct abnormal_tsk_info *tsk =
 			&task_info[(atd_head + i) % MAX_ATD_INFO];
 
-		seq_printf(m, "%d\	%d\	%llu\	%u\	%u\	%ld\	%s\n",
+		seq_printf(m, "%d\t%d\t%llu\t%u\t%u\t%ld\t%s\n",
 		           tsk->pid, tsk->uid, tsk->runtime,
 		           tsk->avg_freq, tsk->avg_load, tsk->date, tsk->comm);
 	}
@@ -233,7 +233,7 @@ static ssize_t atd_uint_read(char __user *buf, size_t count, loff_t *ppos,
 static ssize_t atd_uint_write(const char __user *buf, size_t count,
                               unsigned int *value)
 {
-	char page[PROC_NUMBUF];
+	char page[32];
 	unsigned int new_value;
 	size_t len = min(count, sizeof(page) - 1);
 	int ret;
@@ -479,3 +479,4 @@ module_exit(proc_task_overtime_exit);
 
 MODULE_DESCRIPTION("Oplus Abnormal Task Detection");
 MODULE_LICENSE("GPL");
+
