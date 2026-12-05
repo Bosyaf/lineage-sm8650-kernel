@@ -176,9 +176,18 @@ static const struct sysfs_ops sysfs_ops = {
 	.store	= store,
 };
 
+static struct attribute_group touch_boost_attr_group = {
+	.attrs = default_attrs,
+};
+
+static const struct attribute_group *touch_boost_default_groups[] = {
+	&touch_boost_attr_group,
+	NULL,
+};
+
 static struct kobj_type ktype_oplus_touch_boost = {
 	.sysfs_ops	= &sysfs_ops,
-	.default_attrs	= default_attrs,
+	.default_groups	= touch_boost_default_groups,
 };
 
 static DEFINE_PER_CPU(struct cpu_sync, sync_info);
