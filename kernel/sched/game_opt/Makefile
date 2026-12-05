@@ -1,5 +1,4 @@
-
-obj-$(CONFIG_OPLUS_FEATURE_CPU_GAME) += oplus_bsp_game_opt.o
+obj-$(CONFIG_OPLUS_FEATURE_GAME_OPT) += oplus_bsp_game_opt.o
 
 oplus_bsp_game_opt-y := \
 	cpu_load.o \
