@@ -1,0 +1,10 @@
+config OPLUS_FEATURE_SUGOV_POWER_EFFIENCY
+	tristate "OPLUS CPU frequency power efficiency"
+	depends on CPU_FREQ
+	depends on OF
+	default n
+	help
+	  Select an adjacent frequency point based on the power-domain mapping
+	  and current frequency. SM8650 (pineapple) cluster detection is supported,
+	  but power-domain optimization remains inactive until a verified SM8650
+	  power-domain mapping is added.
