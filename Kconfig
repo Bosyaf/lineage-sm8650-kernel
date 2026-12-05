@@ -41,3 +41,5 @@ source "kernel/sched/uad/Kconfig"
 source "kernel/sched/game_opt/Kconfig"
 
 source "kernel/sched/cpufreq_effiency/Kconfig"
+
+source "kernel/sched/atd/Kconfig"
