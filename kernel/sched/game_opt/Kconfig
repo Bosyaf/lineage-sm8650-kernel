@@ -1,0 +1,9 @@
+config OPLUS_FEATURE_CPU_GAME
+	tristate "OPLUS Game Opt"
+	depends on CPU_FREQ
+	depends on PROC_FS
+	default n
+	help
+	  Enable OPLUS Game Optimization features.
+	  Includes all Game Opt components.
+
